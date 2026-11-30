@@ -3,7 +3,8 @@
 
 #define ARENA_BASE    0x4000000u
 #define ARENA_MB      16
-#define REGION_WORDS  ((1024 * 1024) / 4)
+// #define REGION_WORDS  ((1024 * 1024) / 4)
+#define REGION_WORDS ((ARENA_MB * 1024 * 1024) / 4)
 #define ITERS         2000000u
 #define ROW_STRIDE    (32 * 1024)      // same-bank adjacent-row distance (see Geometry).
 
@@ -15,7 +16,8 @@ static inline uint32_t stripe_of(uint32_t off) {
 }
 
 static inline void hammer(volatile uint32_t *a, volatile uint32_t *b) {
-    unimplemented();                              // two stores of all-ones
+    *a = ~0;
+    *b = ~0;
 }
 
 static unsigned long run_row(void) {
@@ -23,8 +25,10 @@ static unsigned long run_row(void) {
         arena[i] = stripe_of(i * 4);
     dsb();
 
-    // hammer the all-ones rows on each side of every all-zero row
-    unimplemented();
+    const unsigned ws = ROW_STRIDE / 4;
+    for (unsigned r = 2; r + 1 < REGION_WORDS / ws; r += 2)
+        for (unsigned i = 0; i < ITERS; i++)
+            hammer(&arena[(r - 1) * ws], &arena[(r + 1) * ws]);
 
     dsb();
     unsigned long flips = 0;                       // count 0->1 flips in the zero rows

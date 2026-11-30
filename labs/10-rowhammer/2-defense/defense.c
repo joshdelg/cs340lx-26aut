@@ -18,23 +18,56 @@ static inline uint32_t stripe_of(uint32_t off) {
 }
 
 // reuse 0-hammer
+static inline void hammer(volatile uint32_t *a, volatile uint32_t *b) {
+    *a = ~0;
+    *b = ~0;
+}
+
 static unsigned long run_row(void) {
-    unimplemented();
+    for (unsigned i = 0; i < REGION_WORDS; i++)   // set alternating stripes
+        arena[i] = stripe_of(i * 4);
+    dsb();
+
+    const unsigned ws = ROW_STRIDE / 4;
+    for (unsigned r = 2; r + 1 < REGION_WORDS / ws; r += 2)
+        for (unsigned i = 0; i < ITERS; i++)
+            hammer(&arena[(r - 1) * ws], &arena[(r + 1) * ws]);
+
+    dsb();
+    unsigned long flips = 0;                       // count 0->1 flips in the zero rows
+    for (unsigned i = 0; i < REGION_WORDS; i++)
+        if (arena[i] != stripe_of(i * 4)) flips++;
+    return flips;
 }
 
 // turn an ARM pointer into the DMA's UNCACHED view of that same DRAM
 static inline bus_t bus_uncached(volatile void *p) {
-    unimplemented();
+    bus_t b = {
+        ((uint32_t)p | 0xC0000000u)    // set the UNCACHED bit in the address
+    };
+    
+    return b;
 }
 
 // self-looping DMA that copies golden to arena
 static dma_ch_t *start_refresh(cb_t *cb) {
-    unimplemented();
+    *cb = cb_mk(
+        bus_uncached(arena),
+        bus(GOLDEN), // gold copy may be in cache
+        REGION_BYTES
+    );
+
+    cb->NEXT_CB = bus(cb);
+
+    dma_ch_t* d = dma_init(DMA_CH);
+    dma_initiate(d, cb);
+
+    return d;
 }
 
 // cs bit set to 31
 static void stop_refresh(dma_ch_t *d) {
-    unimplemented();
+    PUT32((uint32_t) &d->CS, 0x80000000u);
 }
 
 void notmain(void) {

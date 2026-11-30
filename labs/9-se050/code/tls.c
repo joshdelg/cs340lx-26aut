@@ -29,14 +29,14 @@ void notmain()
     se050_DeleteSecureObject(client);
     se050_DeleteSecureObject(server);
 
-    // 1. ephemeral key pairs, generated on chip
+    // Generate eph key pairs
     if (se050_GenECKey(client) < 0 || se050_GenECKey(server) < 0)
     {
         printk("Gen EC key failed\n");
         clean_reboot();
     }
 
-    // only public halves leave the chip
+    // Read public keys
     uint8_t client_pub[EC_PUB_LEN], server_pub[EC_PUB_LEN];
     if (se050_ReadPubKey(client, client_pub) < 0 || se050_ReadPubKey(server, server_pub) < 0)
     {
@@ -46,7 +46,7 @@ void notmain()
     print_hex("client pub", client_pub, EC_PUB_LEN);
     print_hex("server pub", server_pub, EC_PUB_LEN);
 
-    // 4. ECDH: each side uses own private key + peer's public key
+    // Do Diffe-Hellman
     uint8_t client_secret[EC_SECRET_LEN], server_secret[EC_SECRET_LEN];
     if (se050_ECDH(client, server_pub, client_secret) < 0 || se050_ECDH(server, client_pub, server_secret) < 0)
     {

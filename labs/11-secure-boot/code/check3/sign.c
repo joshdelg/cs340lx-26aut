@@ -20,14 +20,28 @@ int make_boot_tags(const uint8_t rom_key[KEY_BYTES],
                    const uint8_t firmware_key[KEY_BYTES],
                    const struct file_bytes files[BOOT_FILE_COUNT],
                    uint8_t tags[BOOT_TAG_COUNT][HMAC_SHA1_BYTES]) {
-    (void)rom_key;
-    (void)firmware_key;
-    (void)files;
-    (void)tags;
-
     /* TODO: use a separate HMAC context for each formula above.
      * The wrapper writes the .bin files; this function only fills tags.
      * Return 1 after filling all three rows of tags.
      */
-    return 0;
+
+    hmac_sha1_ctx bootsig, secondsig, thirdsig;
+
+    hmac_sha1_init(&bootsig, rom_key, KEY_BYTES);
+    hmac_sha1_update(&bootsig, files[BOOTCODE_FILE].data, files[BOOTCODE_FILE].size);
+    hmac_sha1_final(&bootsig, tags[0]);
+
+    hmac_sha1_init(&secondsig, firmware_key, KEY_BYTES);
+    hmac_sha1_update(&secondsig, files[CONFIG_FILE].data, files[CONFIG_FILE].size);
+    hmac_sha1_update(&secondsig, files[START_FILE].data, files[START_FILE].size);
+    hmac_sha1_update(&secondsig, files[FIXUP_FILE].data, files[FIXUP_FILE].size);
+    hmac_sha1_final(&secondsig, tags[1]);
+
+    hmac_sha1_init(&thirdsig, firmware_key, KEY_BYTES);
+    hmac_sha1_update(&thirdsig, files[CONFIG_FILE].data, files[CONFIG_FILE].size);
+    hmac_sha1_update(&thirdsig, files[CONFIG_FILE].data, files[CONFIG_FILE].size);
+    hmac_sha1_update(&thirdsig, files[KERNEL_FILE].data, files[KERNEL_FILE].size);
+    hmac_sha1_final(&thirdsig, tags[2]);
+
+    return 1;
 }

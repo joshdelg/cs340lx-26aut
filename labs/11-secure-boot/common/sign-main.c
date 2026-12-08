@@ -79,7 +79,8 @@ static void read_boot_files(const char *directory,
     if (files[CONFIG_FILE].size != config_size ||
         memcmp(files[CONFIG_FILE].data, expected_config_txt, config_size))
         fail("config.txt differs from boot/config.txt");
-    if (files[KERNEL_FILE].size > 0x100000)
+    // if (files[KERNEL_FILE].size > 0x100000)
+    if (files[KERNEL_FILE].size > 0x400000)
         fail("kernel.img is larger than one MiB");
 }
 

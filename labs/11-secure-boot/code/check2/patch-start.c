@@ -37,5 +37,10 @@ int patch_start_firmware(uint8_t *data, size_t size) {
     /* TODO: write the two little-endian instructions at offset 0x238ac.
      * Change no other byte, then return 1.
      */
-    return 0;
+    data[0x238ac] = 0x10;
+    data[0x238ad] = 0x60;
+    data[0x238ae] = 0x5a;
+    data[0x238af] = 0x00;
+    
+    return 1;
 }

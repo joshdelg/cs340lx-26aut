@@ -44,14 +44,19 @@ int plan_key_change(const uint32_t initial_rows[OTP_ROW_COUNT],
      * Return 0 if no nonempty parity-preserving ROM-key change is possible.
      */
 
+    uint32_t occupied[ROM_KEY_WORDS];
+    for (unsigned j = 0; j < ROM_KEY_WORDS; j++) {
+        occupied[j] = OTP_ROW(initial_rows, 19 + j) | OTP_ROW(initial_rows, 23 + j);
+    }
+
     uint32_t change_masks[128][ROM_KEY_WORDS];
-    unsigned change_masks_count = rom_change_basis(initial_rows, change_masks);
+    unsigned change_masks_count = rom_change_basis(occupied, change_masks);
 
     if (change_masks_count == 0) {
         return 0;
     }
 
-    uint8_t rand_byte;;
+    uint8_t rand_byte;
     random_bytes(&rand_byte, sizeof rand_byte);
 
     // Select just one mask
@@ -65,23 +70,16 @@ int plan_key_change(const uint32_t initial_rows[OTP_ROW_COUNT],
         plan->final_rows[23 - OTP_FIRST_ROW + j] |= selected_change[j];
     }
 
-    char* error = validate_key_plan(plan);
-    if (error) {
-        panic(error);
-    }
+    decode_rom_key(&OTP_ROW(plan->final_rows, 19), 0, plan->rom_key);
 
-    uint8_t rom_key[KEY_BYTES];
-    decode_rom_key(plan->final_rows, 0, rom_key);
-
-    uint8_t firmware_key[KEY_BYTES];
-    random_bytes(firmware_key, sizeof firmware_key);
+    random_bytes(plan->firmware_key, sizeof plan->firmware_key);
 
     // Store the firmware key in OTP36-39 as four little-endian words
     for (unsigned j = 0; j < 4; j++) {
-        plan->final_rows[36 - OTP_FIRST_ROW + j] = firmware_key[j * 4] |
-                                                    (firmware_key[j * 4 + 1] << 8) |
-                                                    (firmware_key[j * 4 + 2] << 16) |
-                                                    (firmware_key[j * 4 + 3] << 24);
+        plan->final_rows[36 - OTP_FIRST_ROW + j] = (uint32_t) plan->firmware_key[j * 4] |
+                                                    ((uint32_t) plan->firmware_key[j * 4 + 1] << 8) |
+                                                    ((uint32_t) plan->firmware_key[j * 4 + 2] << 16) |
+                                                    ((uint32_t) plan->firmware_key[j * 4 + 3] << 24);
     }
     
     return 1;

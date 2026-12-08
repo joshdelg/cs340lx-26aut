@@ -43,5 +43,46 @@ int plan_key_change(const uint32_t initial_rows[OTP_ROW_COUNT],
     /* TODO: construct the plan described above. Return 1 for a complete plan.
      * Return 0 if no nonempty parity-preserving ROM-key change is possible.
      */
-    return 0;
+
+    uint32_t change_masks[128][ROM_KEY_WORDS];
+    unsigned change_masks_count = rom_change_basis(initial_rows, change_masks);
+
+    if (change_masks_count == 0) {
+        return 0;
+    }
+
+    uint8_t rand_byte;;
+    random_bytes(&rand_byte, sizeof rand_byte);
+
+    // Select just one mask
+    uint32_t selected_change[ROM_KEY_WORDS] = {0};
+    unsigned selected_index = rand_byte % change_masks_count;
+    memcpy(selected_change, change_masks[selected_index], sizeof selected_change);
+
+    // Apply the selected change to the final rows
+    for (unsigned j = 0; j < ROM_KEY_WORDS; j++) {
+        plan->final_rows[19 - OTP_FIRST_ROW + j] |= selected_change[j];
+        plan->final_rows[23 - OTP_FIRST_ROW + j] |= selected_change[j];
+    }
+
+    char* error = validate_key_plan(plan);
+    if (error) {
+        panic(error);
+    }
+
+    uint8_t rom_key[KEY_BYTES];
+    decode_rom_key(plan->final_rows, 0, rom_key);
+
+    uint8_t firmware_key[KEY_BYTES];
+    random_bytes(firmware_key, sizeof firmware_key);
+
+    // Store the firmware key in OTP36-39 as four little-endian words
+    for (unsigned j = 0; j < 4; j++) {
+        plan->final_rows[36 - OTP_FIRST_ROW + j] = firmware_key[j * 4] |
+                                                    (firmware_key[j * 4 + 1] << 8) |
+                                                    (firmware_key[j * 4 + 2] << 16) |
+                                                    (firmware_key[j * 4 + 3] << 24);
+    }
+    
+    return 1;
 }

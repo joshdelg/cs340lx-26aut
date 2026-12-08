@@ -5,7 +5,8 @@
 #define ARENA_MB      16
 // #define REGION_WORDS  ((1024 * 1024) / 4)
 #define REGION_WORDS ((ARENA_MB * 1024 * 1024) / 4)
-#define ITERS         2000000u
+// #define ITERS         2000000u
+#define ITERS         200000u
 #define ROW_STRIDE    (32 * 1024)      // same-bank adjacent-row distance (see Geometry).
 
 static volatile uint32_t *const arena = (volatile uint32_t *)ARENA_BASE;

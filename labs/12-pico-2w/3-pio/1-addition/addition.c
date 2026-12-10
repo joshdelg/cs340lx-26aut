@@ -16,11 +16,15 @@ static const uint16_t addition_program_instructions[] = {
             //    .wrap
 };
 
+static inline void masked_write(volatile uint32_t *reg, uint32_t value, uint32_t mask) {
+    *reg = (*reg & ~mask) | (value & mask);
+}
+
 static inline void addition_program_init(pio_hw_t *pio, unsigned int sm) {
     pio_sm_init(pio, sm);
 
-    // TODO: set SMx_EXECCTRL wrap bounds 0..8 and enable sm
-    unimplemented();
+    masked_write(&pio->sm[sm].execctrl, (0 << 7) | (8 << 12), (0x1f << 7) | (0x1f << 12));
+    pio_sm_enable(pio, sm);
 }
 
 uint32_t do_addition(pio_hw_t *pio, unsigned int sm, uint32_t a, uint32_t b) {

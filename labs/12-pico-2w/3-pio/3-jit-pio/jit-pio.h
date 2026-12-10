@@ -14,22 +14,38 @@ static inline uint16_t pio_encode(uint16_t op, uint16_t arg1, uint16_t arg2) {
 // delay / side-set modifiers (bits [12:8], ch 11.5.1)
 
 static inline uint16_t pio_delay(uint16_t instr, uint16_t cycles) {
-    // TODO: range-check cycles < 32 and OR into bits [12:8]
-    unimplemented();
+    if(cycles >= 32)
+        panic("pio_delay: cycles out of range (cycles=%d)", cycles);
+    
+    return (uint16_t)((instr & ~(0x1f << 8)) | (cycles << 8));
 }
 
 // mandatory side-set (SIDE_EN = 0): side_val in top side_pins bits, delay below
 static inline uint16_t pio_side(uint16_t instr, uint16_t side_pins,
                                 uint16_t side_val, uint16_t delay) {
-    // TODO
-    unimplemented();
+    
+    if(side_val >= (1u << side_pins))
+        panic("pio_side: side_val out of range (side_val=%d side_pins=%d)", side_val, side_pins);
+    if(delay >= (1u << (5 - side_pins)))
+        panic("pio_side: delay out of range (delay=%d)", delay);
+    
+    return (uint16_t)((instr & ~(0x1f << 8)) 
+        | (side_val << (8 + 5 - side_pins))
+        | (delay << 8));
 }
 
 // optional side-set (SIDE_EN = 1): bit 12 = enable, then side_val, then delay
 static inline uint16_t pio_opt_side(uint16_t instr, uint16_t side_pins,
                                     uint16_t side_val, uint16_t delay) {
-    // TODO
-    unimplemented();
+    if(side_val >= (1u << side_pins))
+        panic("pio_opt_side: side_val out of range (side_val=%d side_pins=%d)", side_val, side_pins);
+    if(delay >= (1u << (4 - side_pins)))
+        panic("pio_opt_side: delay out of range (delay=%d)", delay);
+
+    return (uint16_t)((instr & ~(0x1f << 8))
+        | (1u << 12)
+        | (side_val << (12 - side_pins))
+        | (delay << 8));
 }
 
 enum {
@@ -109,49 +125,40 @@ static inline uint16_t pio_jmp(uint16_t cond, uint16_t addr) {
 }
 
 static inline uint16_t pio_wait(uint16_t polarity, uint16_t src, uint16_t index) {
-    // TODO
-    unimplemented();
+    return pio_encode(0b001, (polarity << 2) | src, index);
 }
 
 // bit_count 1..32 (32 encodes as 0)
 static inline uint16_t pio_in(uint16_t src, uint16_t bit_count) {
-    // TODO
-    unimplemented();
+    return pio_encode(0b010, src, bit_count & 0x1f);
 }
 
 // bit_count 1..32 (32 encodes as 0)
 static inline uint16_t pio_out(uint16_t dst, uint16_t bit_count) {
-    // TODO
-    unimplemented();
+    return pio_encode(0b011, dst, bit_count & 0x1f);
 }
 
 static inline uint16_t pio_push(uint16_t if_full, uint16_t block) {
-    // TODO
-    unimplemented();
+    return pio_encode(0b100, (if_full << 1) | block, 0);
 }
 
 static inline uint16_t pio_pull(uint16_t if_empty, uint16_t block) {
-    // TODO
-    unimplemented();
+    return pio_encode(0b100, (1 << 2) | (if_empty << 1) | block, 0);
 }
 
 static inline uint16_t pio_mov(uint16_t dst, uint16_t op, uint16_t src) {
-    // TODO
-    unimplemented();
+    return pio_encode(0b101, dst, (op << 3) | src);
 }
 
 static inline uint16_t pio_irq(uint16_t clear, uint16_t wait, uint16_t index) {
-    // TODO
-    unimplemented();
+    return pio_encode(0b110, (clear << 1) | wait, index);
 }
 
 static inline uint16_t pio_set(uint16_t dst, uint16_t data) {
-    // TODO
-    unimplemented();
+    return pio_encode(0b111, dst, data);
 }
 
 // nop is mov y, y (0xa042)
 static inline uint16_t pio_nop(void) {
-    // TODO
-    unimplemented();
+    return pio_mov(PIO_MOV_DST_Y, PIO_MOV_OP_NONE, PIO_MOV_SRC_Y);
 }

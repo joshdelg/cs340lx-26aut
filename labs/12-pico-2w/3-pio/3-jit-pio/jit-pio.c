@@ -2,6 +2,10 @@
 #include "pio.h"
 #include "jit-pio.h"
 
+static inline void masked_write(volatile uint32_t *reg, uint32_t value, uint32_t mask) {
+    *reg = (*reg & ~mask) | (value & mask);
+}
+
 #define PIO_TX_PIN 0
 #define PIO_BAUD   115200
 
@@ -19,13 +23,26 @@ static void emit_programs(void) {
     //   6: jmp   y--, 5
     //   7: mov   isr, ~x
     //   8: push  block
-    //
+    addition_program[0] = pio_pull(0, 1);
+    addition_program[1] = pio_mov(PIO_MOV_DST_X, PIO_MOV_OP_INVERT, PIO_MOV_SRC_OSR);
+    addition_program[2] = pio_pull(0, 1);
+    addition_program[3] = pio_mov(PIO_MOV_DST_Y, PIO_MOV_OP_NONE, PIO_MOV_SRC_OSR);
+    addition_program[4] = pio_jmp(PIO_JMP_ALWAYS, 6);
+    addition_program[5] = pio_jmp(PIO_JMP_X_DEC, 6);
+    addition_program[6] = pio_jmp(PIO_JMP_Y_DEC, 5);
+    addition_program[7] = pio_mov(PIO_MOV_DST_ISR, PIO_MOV_OP_INVERT, PIO_MOV_SRC_X);
+    addition_program[8] = pio_push(0, 1);
+
+
     // and uart_tx_program[0..3] (1 optional side-set pin):
     //   0: pull  block  side 1 [7]
     //   1: set   x, 7   side 0 [7]
     //   2: out   pins, 1
     //   3: jmp   x--, 2        [6]
-    unimplemented();
+    uart_tx_program[0] = pio_opt_side(pio_pull(0, 1), 1, 1, 7);
+    uart_tx_program[1] = pio_opt_side(pio_set(PIO_SET_X, 7), 1, 0, 7);
+    uart_tx_program[2] = pio_out(PIO_OUT_PINS, 1);
+    uart_tx_program[3] = pio_delay(pio_jmp(PIO_JMP_X_DEC, 2), 6);
 }
 
 static void check_encoders(void) {
@@ -52,12 +69,33 @@ static void check_encoders(void) {
 
 static void addition_jit_init(pio_hw_t *pio, unsigned int sm) {
     // TODO: load addition_program onto pio sm, set wrap 0..8, and enable sm
-    unimplemented();
+    pio_sm_init(pio, sm);
+    pio_load_program(pio, addition_program, 9);
+    masked_write(&pio->sm[sm].execctrl, (0 << 7) | (8 << 12), (0x1f << 7) | (0x1f << 12));
+    pio_sm_enable(pio, sm);
 }
 
 static void uart_tx_jit_init(pio_hw_t *pio, unsigned int sm, unsigned int pin, unsigned int baud) {
     // TODO: load uart_tx_program onto pio0 sm0 and configure pin (use pio_set / pio_jmp instead of raw hex)
-    unimplemented();
+    pio_sm_init(pio, sm);
+    pio_load_program(pio, uart_tx_program, 4);
+
+    masked_write(&pio->sm[sm].pinctrl, (2 << 29) | (1 << 26) | (1 << 20) | (pin << 10) | (pin << 5) | pin,
+                                        (0b111 << 29) | (0b111 << 26) | (0b111111 << 20) | (0b11111 << 10) | (0b11111 << 5) | 0b11111);
+
+    pio->sm[sm].instr = pio_set(PIO_SET_PINS, 1);
+    pio->sm[sm].instr = pio_set(PIO_SET_PINDIRS, 1);
+    gpio_set_function(pin, 6);
+
+    masked_write(&pio->sm[sm].execctrl, (1 << 30) | (0 << 7) | (3 << 12), (0b11 << 29) | (0x1f << 7) | (0x1f << 12));
+
+    uint32_t clkdiv = PIO_CLK_HZ / (8 * baud);
+    uint32_t clkdiv_frac = (PIO_CLK_HZ % (8 * baud)) * 256 / (8 * baud);
+    masked_write(&pio->sm[sm].clkdiv, (clkdiv << 16) | (clkdiv_frac << 8), (0xffff << 16) | (0xff << 8));
+
+    masked_write(&pio->ctrl, (1u << (8 + sm)) | (1u << (4 + sm)), (1u << (8 + sm)) | (1u << (4 + sm)));
+    pio->sm[sm].instr = pio_jmp(PIO_JMP_ALWAYS, 0);
+    pio_sm_enable(pio, sm);
 }
 
 static void uart_tx_puts(pio_hw_t *pio, unsigned int sm, const char *str) {

@@ -6,17 +6,22 @@
 //   1: mov  isr, ~osr
 //   2: push block
 static const uint16_t warmup_program_instructions[3] = {
-    0,
-    0,
-    0,
+    0b1000000010100000,
+    0b1010000011001111,
+    0b1000000000100000,
 };
+
+static inline void masked_write(volatile uint32_t *reg, uint32_t value, uint32_t mask) {
+    *reg = (*reg & ~mask) | (value & mask);
+}
 
 static void warmup_program_init(pio_hw_t *pio, unsigned int sm) {
     pio_sm_init(pio, sm);
 
-    // TODO: set SMx_EXECCTRL wrap bounds 0..2 (WRAP_BOTTOM [11:7], WRAP_TOP [16:12])
+    // set SMx_EXECCTRL wrap bounds 0..2 (WRAP_BOTTOM [11:7], WRAP_TOP [16:12])
     // and enable the state machine
-    unimplemented();
+    masked_write(&pio->sm[sm].execctrl, (0 << 7) | (2 << 12), (0x1f << 7) | (0x1f << 12));
+    pio_sm_enable(pio, sm);
 }
 
 void notmain(void) {

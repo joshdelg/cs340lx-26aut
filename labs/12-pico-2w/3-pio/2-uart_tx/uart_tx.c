@@ -15,13 +15,38 @@ static const uint16_t uart_tx_program_instructions[] = {
     0x0642,
 };
 
+static inline void masked_write(volatile uint32_t *reg, uint32_t value, uint32_t mask) {
+    *reg = (*reg & ~mask) | (value & mask);
+}
+
 static void uart_tx_program_init(pio_hw_t *pio, unsigned int sm, unsigned int pin, unsigned int baud) {
     pio_sm_init(pio, sm);
 
     // TODO: pre-drive pin high as output before muxing to PIO0, then configure
     // execctrl (optional side-set + wrap), shiftctrl, pinctrl, and clkdiv (PIO_CLK_HZ),
     // restart sm + clkdiv, jump to 0, and enable sm
-    unimplemented();
+    pio->sm[sm].instr = 0xe001;
+    pio->sm[sm].instr = 0xe081;
+    gpio_set_function(pin, 6);
+
+    masked_write(&pio->sm[sm].execctrl, (1 << 30) | (3 << 12), (0b11 << 29) | (0b1111111111 << 7));
+
+    // pinctrl
+    masked_write(&pio->sm[sm].pinctrl, (2 << 29) | (1 << 26) | (1 << 20) | (pin << 10) | (pin << 5) | pin,
+                                        (0b111 << 29) | (0b111<< 26) | (0b111111<< 20) | (0b11111 << 10) | (0b11111 << 5) | 0b11111);
+
+    // Calculate clock
+    uint32_t clkdiv = PIO_CLK_HZ / (8 * baud);
+    uint32_t clkdiv_frac = (PIO_CLK_HZ % (8 * baud)) * 256 / (8 * baud);
+    masked_write(&pio->sm[sm].clkdiv, (clkdiv << 16) | (clkdiv_frac << 8), (0xffff << 16) | (0xff << 8));
+
+    // Restart sm + clkdiv
+    masked_write(&pio->ctrl, (1u << (8 + sm)) | (1u << (4 + sm)), (1u << (8 + sm)) | (1u << (4 + sm)));
+
+    // Force PC to 0
+    pio->sm[sm].instr = 0;
+
+    pio_sm_enable(pio, sm);
 }
 
 static void uart_tx_putc(pio_hw_t *pio, unsigned int sm, char ch) {

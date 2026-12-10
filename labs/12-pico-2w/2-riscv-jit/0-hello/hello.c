@@ -39,9 +39,15 @@ void hello1(void) {
 void jit_hello(void *fn, void *arg) {
     static uint32_t code[8];
     uint32_t addr = (uint32_t)fn;
+    uint32_t arg_addr = (uint32_t)arg;
 
-    // TODO: emit trampoline into code[] using rv32i.h
-    unimplemented();
+    code[0] = riscv_addi(2, 2, -16); // Move sp down 16
+    code[1] = riscv_sw(1, 2, 12); // Save ra at 12(sp)
+    code[2] = riscv_jal(1, (uint32_t) &code[2], addr); // Jump to fn
+    code[3] = riscv_lw(1, 2, 12); // Restore ra from 12(sp)
+    code[4] = riscv_addi(2, 2, 16); // Move sp back up 16
+    code[5] = riscv_jalr(0, 1, 0); // Return to caller
+    
 
     printk("emitted code at %x to call routine (%x):\n", code, addr);
 

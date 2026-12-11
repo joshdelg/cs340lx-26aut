@@ -10,13 +10,13 @@ static void check_pin(pin_t pin) {
 }
 
 // I wrote this helper because I hate rmw's :/
-static inline void masked_write(void *addr, uint32_t value, uint32_t mask) {
+static inline void masked_write(volatile uint32_t *addr, uint32_t value, uint32_t mask) {
     uint32_t reg = *(volatile uint32_t *)addr;
     reg = (reg & ~mask) | (value & mask);
     *(volatile uint32_t *)addr = reg;
 }
 
-static inline uint32_t masked_read(void *addr, uint32_t mask) {
+static inline uint32_t masked_read(volatile uint32_t *addr, uint32_t mask) {
     uint32_t reg = *(volatile uint32_t *)addr;
     return reg & mask;
 }
